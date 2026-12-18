@@ -41,7 +41,7 @@ Trained Model
 | **API** | FastAPI |
 | **ML Pipeline** | Scikit-learn Pipelines |
 | **Experiment Tracking** | MLflow |
-| **GUI** | Streamlit / Gradio *(update as needed)* |
+| **GUI** | Streamlit |
 | **Containerization** | Docker |
 | **Language** | Python 3.11 |
 | **Data Processing** | Pandas, NumPy |
@@ -237,7 +237,7 @@ All 19 fields are required. `prediction` is `"Yes"` when the predicted churn pro
 
 1. **Data Cleaning** — handle missing values, duplicates, type casting
 2. **Feature Engineering** — encode categoricals, scale numerics
-3. **Scikit-learn Pipeline** — chained transformers + classifier in one object
+3. **Pipeline Stages** — plain classes per stage in `pipelines/`, each wrapped in a ZenML step in `steps/`; the encoder and model are saved as separate MLflow artifacts
 4. **MLflow Logging** — auto-logs params, metrics, and model artifact per run
 5. **Model Selection** — compare runs in MLflow UI, register best model
 6. **Serving** — load registered model in FastAPI for inference
@@ -247,7 +247,7 @@ All 19 fields are required. `prediction` is `"Yes"` when the predicted churn pro
 ## 👤 Author
 
 **Mohamed Amr**
-Faculty of Engineering, New Ismailia University
+Faculty of Engineering, New Ismailia University (AI Engineering)
 - GitHub: [@mohamed-amrr](https://github.com/mohamed-amrr)
 
 ---
