@@ -66,28 +66,41 @@ Trained Model
 ```
 customer-churn/
 │
+├── API/                          # FastAPI service
+│   ├── main.py                   # FastAPI app: loads model + encoder, exposes /predict
+│   ├── Dockerfile
+│   └── requirements.txt
+│
+├── app/                          # Streamlit GUI
+│   ├── gui.py
+│   ├── Dockerfile
+│   └── requirements.txt
+│
 ├── data/
-│   ├── raw/                  # Raw dataset
-│   └── processed/            # Cleaned & engineered features
+│   └── churn_data.csv            # Raw dataset
 │
-├── notebooks/
-│   └── EDA.ipynb             # Exploratory data analysis
+├── pipelines/                    # Pipeline logic, one class per stage
+│   ├── data_cleaning.py
+│   ├── data_encoding.py
+│   ├── data_splitting.py
+│   ├── feature_engineering.py
+│   └── trainingmodel.py
 │
-├── src/
-│   ├── pipeline.py           # Scikit-learn preprocessing + training pipeline
-│   ├── train.py              # Model training with MLflow logging
-│   ├── predict.py            # Prediction logic
-│   
-
-├── api/
-│   └── main.py               # FastAPI application
+├── steps/                        # ZenML steps wrapping the pipeline classes
+│   ├── cleaning.py
+│   ├── encoding.py
+│   ├── engineering.py
+│   ├── spliting.py
+│   └── training.py
 │
-├── gui/
-│   └── app.py                # GUI application
+├── mlflow/
+│   └── Dockerfile                # MLflow tracking server image
 │
-├── mlruns/                   # MLflow experiment logs (auto-generated)
-├── Dockerfile                # Docker configuration
-├── requirements.txt          # Python dependencies
+├── mlruns/                       # MLflow experiment logs and model artifacts
+├── run_pipeline.py               # cleaning → feature engineering → split → encode → train
+├── docker-compose.yml            # mlflow + api + gui services
+├── .devcontainer/
+│   └── devcontainer.json
 └── README.md
 ```
 
@@ -97,8 +110,8 @@ customer-churn/
 
 ### Prerequisites
 
-- Python 3.8+
-- Docker
+- Docker (for the compose stack)
+- Python 3.11 + pip (for running the pieces locally)
 
 ### 1. Clone the Repository
 
@@ -110,27 +123,46 @@ cd customer-churn
 ### 2. Run with Docker (Recommended)
 
 ```bash
-# Build the image
-docker build -t customer-churn .
-
-# Run the container
-docker run -p 8000:8000 customer-churn
+docker compose up --build
 ```
+
+That starts three services:
+
+| Service | URL |
+|---|---|
+| MLflow | http://localhost:5000 |
+| FastAPI | http://localhost:8000 (docs at `/docs`) |
+| Streamlit GUI | http://localhost:8501 |
+
+The API container mounts `./mlruns` at `/mlflow` and loads the model and the one-hot encoder from fixed paths inside it, so it serves the runs already committed under `mlruns/`.
 
 ### 3. Run Locally (without Docker)
 
+There is no root `requirements.txt`; each service has its own.
+
 ```bash
-pip install -r requirements.txt
-
-# Train the model
-python src/train.py
-
-# Start the API
-uvicorn api.main:app --reload
-
-# Launch the GUI
-python gui/app.py
+# Train: cleaning → feature engineering → split → encode → train
+pip install pandas mlflow xgboost scikit-learn zenml
+python run_pipeline.py
 ```
+
+```bash
+# API
+pip install -r API/requirements.txt
+cd API && uvicorn main:app --reload
+```
+
+```bash
+# GUI, in a second terminal
+pip install -r app/requirements.txt
+streamlit run app/gui.py
+```
+
+A few things to change before the local run:
+
+- `run_pipeline.py` hardcodes Windows paths (`D:\Churn project\...`) for the dataset and for the MLflow tracking directory. Point them at your own checkout.
+- `API/main.py` loads the model and the encoder from `/mlflow/...`, the path the compose file mounts. Locally, change those two paths to your own `mlruns` directory.
+- In the GUI sidebar, set **API Endpoint** to `http://localhost:8000/predict` when the API runs outside Docker. Its default, `http://churn_api:8000/predict`, is the compose service name.
 
 ---
 
@@ -149,6 +181,8 @@ Track and compare experiments including:
 - Hyperparameters for each run
 - Saved model artifacts
 
+The `Training Model` run committed under `mlruns/` logs a **ROC AUC of 0.8303** on a single 80/20 train/test split with a default `XGBClassifier`. One split, no tuning and no cross-validation, so read it as a baseline rather than a validated score.
+
 ---
 
 ## 🌐 API Usage
@@ -164,20 +198,36 @@ Once the FastAPI server is running, visit:
 curl -X POST "http://localhost:8000/predict" \
   -H "Content-Type: application/json" \
   -d '{
+    "gender": "Female",
+    "SeniorCitizen": 0,
+    "Partner": "Yes",
+    "Dependents": "No",
     "tenure": 12,
-    "monthly_charges": 65.5,
-    "total_charges": 786.0,
-    "contract_type": "Month-to-month"
+    "PhoneService": "Yes",
+    "MultipleLines": "No",
+    "InternetService": "Fiber optic",
+    "OnlineSecurity": "No",
+    "OnlineBackup": "Yes",
+    "DeviceProtection": "No",
+    "TechSupport": "No",
+    "StreamingTV": "Yes",
+    "StreamingMovies": "No",
+    "Contract": "Month-to-month",
+    "PaperlessBilling": "Yes",
+    "PaymentMethod": "Electronic check",
+    "MonthlyCharges": 65.5,
+    "TotalCharges": 786.0
   }'
 ```
+
+All 19 fields are required. `prediction` is `"Yes"` when the predicted churn probability is above 0.3.
 
 ### Example Response
 
 ```json
 {
-  "churn_prediction": 1,
-  "churn_probability": 0.83,
-  "message": "High risk of churn"
+  "probability": 0.62,
+  "prediction": "Yes"
 }
 ```
 
@@ -204,4 +254,4 @@ Faculty of Engineering, New Ismailia University
 
 ## 📄 License
 
-This project is open source and available under the [MIT License](LICENSE).
+No license has been chosen for this project yet.
